@@ -1,0 +1,13 @@
+{
+  "name": "Skyroom Auto Recorder",
+  "forwardPorts": [
+    8000
+  ],
+  "portsAttributes": {
+    "8000": {
+      "label": "Skyroom Recorder Panel",
+      "onAutoForward": "silent"
+    }
+  },
+  "postStartCommand": "docker compose up -d && (gh codespace ports visibility 8000:public -c \"$CODESPACE_NAME\" || true)"
+}
