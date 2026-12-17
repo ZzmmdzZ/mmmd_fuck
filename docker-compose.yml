@@ -19,9 +19,12 @@ services:
       - DEFAULT_DURATION_MINUTES=${DEFAULT_DURATION_MINUTES:-135}
       # حداکثر زمان روشن ماندن کل Codespace از لحظه شروع (۱۵۰ دقیقه = ۲ ساعت و نیم)
       - MAX_CODESPACE_RUNTIME_MINUTES=${MAX_CODESPACE_RUNTIME_MINUTES:-150}
-      - VIDEO_WIDTH=${VIDEO_WIDTH:-1280}
-      - VIDEO_HEIGHT=${VIDEO_HEIGHT:-720}
-      - VIDEO_FPS=${VIDEO_FPS:-15}
+      - VIDEO_WIDTH=${VIDEO_WIDTH:-1920}
+      - VIDEO_HEIGHT=${VIDEO_HEIGHT:-1080}
+      - VIDEO_FPS=${VIDEO_FPS:-12}
+      - BROWSER_ZOOM=${BROWSER_ZOOM:-0.9}
+      - VIDEO_CRF=${VIDEO_CRF:-22}
+      - VIDEO_PRESET=${VIDEO_PRESET:-superfast}
       # تنظیمات تلگرام
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}

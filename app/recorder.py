@@ -22,9 +22,12 @@ from app.telegram_uploader import (
 RECORDINGS_ROOT = Path(os.getenv("RECORDINGS_DIR", "/app/recordings"))
 SESSIONS_META_FILE = RECORDINGS_ROOT / "sessions.json"
 
-VIDEO_WIDTH = int(os.getenv("VIDEO_WIDTH", "1280"))
-VIDEO_HEIGHT = int(os.getenv("VIDEO_HEIGHT", "720"))
-VIDEO_FPS = int(os.getenv("VIDEO_FPS", "15"))
+VIDEO_WIDTH = int(os.getenv("VIDEO_WIDTH", "1920"))
+VIDEO_HEIGHT = int(os.getenv("VIDEO_HEIGHT", "1080"))
+VIDEO_FPS = int(os.getenv("VIDEO_FPS", "12"))
+BROWSER_ZOOM = float(os.getenv("BROWSER_ZOOM", "0.9"))
+VIDEO_CRF = os.getenv("VIDEO_CRF", "22")
+VIDEO_PRESET = os.getenv("VIDEO_PRESET", "superfast")
 DEFAULT_SEGMENT_SECONDS = int(os.getenv("DEFAULT_SEGMENT_SECONDS", "0"))
 DEFAULT_DURATION_MINUTES = int(os.getenv("DEFAULT_DURATION_MINUTES", "135"))
 MAX_CODESPACE_RUNTIME_MINUTES = int(os.getenv("MAX_CODESPACE_RUNTIME_MINUTES", "150"))
@@ -749,12 +752,13 @@ class SkyroomRecorderManager:
                             f"--window-size={VIDEO_WIDTH},{VIDEO_HEIGHT}",
                             "--window-position=0,0",
                             "--kiosk",
+                            f"--force-device-scale-factor={BROWSER_ZOOM}",
                             "--disable-infobars",
                             "--use-fake-ui-for-media-stream",
                         ],
                     )
                     context = await rt.browser.new_context(
-                        viewport={"width": VIDEO_WIDTH, "height": VIDEO_HEIGHT},
+                        no_viewport=True,
                         locale="fa-IR",
                     )
                     rt.page = await context.new_page()
@@ -785,8 +789,8 @@ class SkyroomRecorderManager:
                         "-f", "pulse",
                         "-i", f"{rt.sink_name}.monitor",
                         "-c:v", "libx264",
-                        "-preset", "veryfast",
-                        "-crf", "28",
+                        "-preset", VIDEO_PRESET,
+                        "-crf", VIDEO_CRF,
                         "-pix_fmt", "yuv420p",
                         "-c:a", "aac",
                         "-b:a", "96k",
