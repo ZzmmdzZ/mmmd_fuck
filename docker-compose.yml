@@ -3,19 +3,43 @@ services:
     build: .
     container_name: skyroom-recorder
     restart: unless-stopped
+    stop_grace_period: 15m
     shm_size: "2gb"
     ports:
       - "8000:8000"
     environment:
       - TZ=Asia/Tehran
       # برای گذاشتن رمز روی پنل وب، مقدار زیر را پر کنید (خالی = بدون رمز)
-      - PANEL_PASSWORD=
+      - PANEL_PASSWORD=${PANEL_PASSWORD:-}
       # نام پیش‌فرض ورود مهمان
-      - DEFAULT_GUEST_NAME=متین ضبط کلاس
-      # مدت زمان هر پارت به ثانیه (پیش‌فرض 3600 = ۱ ساعت)
-      - DEFAULT_SEGMENT_SECONDS=3600
-      - VIDEO_WIDTH=1280
-      - VIDEO_HEIGHT=720
-      - VIDEO_FPS=15
+      - DEFAULT_GUEST_NAME=${DEFAULT_GUEST_NAME:-متین ضبط کلاس}
+      # 0 = ویدیو یک‌تکه بدون تقسیم زمانی (مناسب ابر آروان؛ محدودیت 48MB فقط روی ویس)
+      - DEFAULT_SEGMENT_SECONDS=${DEFAULT_SEGMENT_SECONDS:-0}
+      # مدت پیش‌فرض ضبط هر کلاس در پنل (۱۳۵ دقیقه = ۲ ساعت و ربع)
+      - DEFAULT_DURATION_MINUTES=${DEFAULT_DURATION_MINUTES:-135}
+      # حداکثر زمان روشن ماندن کل Codespace از لحظه شروع (۱۵۰ دقیقه = ۲ ساعت و نیم)
+      - MAX_CODESPACE_RUNTIME_MINUTES=${MAX_CODESPACE_RUNTIME_MINUTES:-150}
+      - VIDEO_WIDTH=${VIDEO_WIDTH:-1280}
+      - VIDEO_HEIGHT=${VIDEO_HEIGHT:-720}
+      - VIDEO_FPS=${VIDEO_FPS:-15}
+      # تنظیمات تلگرام
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - TELEGRAM_THREAD_ID=${TELEGRAM_THREAD_ID:-}
+      - TELEGRAM_ADMIN_IDS=${TELEGRAM_ADMIN_IDS:-}
+      - TELEGRAM_BOT_POLLING=${TELEGRAM_BOT_POLLING:-true}
+      - TELEGRAM_AUTO_SEND=${TELEGRAM_AUTO_SEND:-true}
+      - TELEGRAM_DELETE_AFTER_SEND=${TELEGRAM_DELETE_AFTER_SEND:-false}
+      # تنظیمات فضای ابری ابر آروان (S3)
+      - ARVAN_ENDPOINT=${ARVAN_ENDPOINT:-}
+      - ARVAN_BUCKET=${ARVAN_BUCKET:-}
+      - ARVAN_ACCESS_KEY=${ARVAN_ACCESS_KEY:-}
+      - ARVAN_SECRET_KEY=${ARVAN_SECRET_KEY:-}
+      # تنظیمات خاموش کردن خودکار Codespace / سرور پس از اتمام آپلودها
+      - CODESPACE_NAME=${CODESPACE_NAME:-}
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+      - CODESPACE_GH_TOKEN=${CODESPACE_GH_TOKEN:-}
+      - GH_PAT=${GH_PAT:-}
+      - SHUTDOWN_COMMAND=${SHUTDOWN_COMMAND:-}
     volumes:
       - ./recordings:/app/recordings

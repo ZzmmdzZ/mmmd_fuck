@@ -9,6 +9,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pulseaudio \
     pulseaudio-utils \
     ffmpeg \
+    rclone \
+    curl \
+    ca-certificates \
     x11-utils \
     fonts-noto-core \
     fonts-dejavu-core \

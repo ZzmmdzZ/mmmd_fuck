@@ -1,0 +1,33 @@
+name: Codespace Keep-Alive (Only While Running)
+
+on:
+  schedule:
+    # هر ۱۵ دقیقه چک می‌کند؛ فقط اگر Codespace از قبل روشن باشد تایمر idle آن را ریست می‌کند
+    # اگر خاموش باشد هیچ کاری نمی‌کند و هیچ سهمیه‌ای مصرف نمی‌شود!
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping running Codespace via SSH to reset idle timeout
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "GH_PAT secret is not set. Skipping keep-alive."
+            exit 0
+          fi
+
+          REPO="${{ github.repository }}"
+          RUNNING_CS=$(gh api /user/codespaces --jq ".codespaces[] | select(.repository.full_name == \"$REPO\" and .state == \"Available\") | .name" | head -n 1)
+
+          if [ -z "$RUNNING_CS" ]; then
+            echo "No running Codespace found for $REPO. Doing nothing."
+            exit 0
+          fi
+
+          echo "Codespace '$RUNNING_CS' is running — sending SSH heartbeat to prevent idle sleep..."
+          gh codespace ssh -c "$RUNNING_CS" -- "curl -fsS -m 5 http://127.0.0.1:8000/health >/dev/null 2>&1 || true; echo keepalive_ok"

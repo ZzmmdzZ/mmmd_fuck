@@ -1,0 +1,6 @@
+rclone/
+recordings/
+__pycache__/
+*.pyc
+*.zip
+.env

@@ -38,12 +38,25 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 24px;
+      margin-bottom: 20px;
       flex-wrap: wrap;
       gap: 12px;
     }
     header h1 { margin: 0; font-size: 1.4rem; }
     header .sub { color: var(--muted); font-size: 0.9rem; }
+    .runtime-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: rgba(59, 130, 246, 0.12);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
+      font-size: 0.88rem;
+    }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -207,10 +220,18 @@
     <header>
       <div>
         <h1>پنل ضبط خودکار اسکایروم</h1>
-        <div class="sub">ورود مهمان با نام «متین ضبط کلاس»، ضبط ویدیو + صدای خالی در پارت‌های ۱ ساعته</div>
+        <div class="sub">ضبط یک‌تکه روی ابر آروان + ویس تلگرام + خاموشی خودکار Codespace پس از پایان کلاس</div>
       </div>
-      <button class="btn btn-ghost btn-sm" onclick="loadSessions()">بروزرسانی</button>
+      <div class="actions">
+        <button class="btn btn-ghost btn-sm" onclick="loadSessions()">بروزرسانی</button>
+        <button class="btn btn-danger btn-sm" onclick="shutdownServer()">خاموشی امن و ارسال فایل‌ها</button>
+      </div>
     </header>
+
+    <div class="runtime-bar" id="runtimeBar">
+      <div>⏱ سقف روشن ماندن خودکار Codespace: <strong id="runtimeCountdown">در حال دریافت...</strong></div>
+      <div class="meta" style="margin:0;">با اتمام تایمر کلاس یا ارسال <code>/off</code> در تلگرام، ابتدا ویدیو ارسال و سپس Codespace خاموش می‌شود.</div>
+    </div>
 
     <div class="card">
       <h2>شروع ضبط کلاس جدید</h2>
@@ -229,10 +250,14 @@
             <input id="guest_name" type="text" value="متین ضبط کلاس" />
           </div>
           <div>
-            <label for="segment_minutes">مدت هر پارت (دقیقه)</label>
-            <input id="segment_minutes" type="number" min="1" max="240" value="60" />
+            <label for="duration_minutes">مدت زمان ضبط کلاس (دقیقه — حداکثر ۱۵۰ دقیقه / ۲.۵ ساعت)</label>
+            <input id="duration_minutes" type="number" min="5" max="150" value="135" />
           </div>
-          <div style="display:flex; align-items:center;">
+          <div style="display:flex; flex-direction:column; justify-content:center; gap:6px;">
+            <label class="checkbox-row">
+              <input id="auto_shutdown" type="checkbox" checked />
+              خاموشی خودکار Codespace پس از پایان زمان ضبط و ارسال فایل
+            </label>
             <label class="checkbox-row">
               <input id="hide_chat" type="checkbox" checked />
               مخفی کردن پنل پیام‌ها و پاپ‌آپ‌های چت
@@ -251,22 +276,43 @@
   </div>
 
   <script>
-    function formatElapsed(startedIso, stoppedIso) {
-      if (!startedIso) return "";
-      const start = new Date(startedIso).getTime();
-      const end = stoppedIso ? new Date(stoppedIso).getTime() : Date.now();
-      const sec = Math.max(0, Math.floor((end - start) / 1000));
+    let serverDeadlineMs = null;
+
+    function formatDuration(sec) {
+      sec = Math.max(0, Math.floor(sec));
       const h = String(Math.floor(sec / 3600)).padStart(2, "0");
       const m = String(Math.floor((sec % 3600) / 60)).padStart(2, "0");
       const s = String(sec % 60).padStart(2, "0");
       return `${h}:${m}:${s}`;
     }
 
+    function formatElapsed(startedIso, stoppedIso) {
+      if (!startedIso) return "";
+      const start = new Date(startedIso).getTime();
+      const end = stoppedIso ? new Date(stoppedIso).getTime() : Date.now();
+      return formatDuration((end - start) / 1000);
+    }
+
+    function formatRemaining(endsIso) {
+      if (!endsIso) return "";
+      const rem = (new Date(endsIso).getTime() - Date.now()) / 1000;
+      return formatDuration(rem);
+    }
+
+    function updateRuntimeClock() {
+      const el = document.getElementById("runtimeCountdown");
+      if (!el || !serverDeadlineMs) return;
+      const remSec = Math.max(0, Math.floor((serverDeadlineMs - Date.now()) / 1000));
+      el.textContent = formatDuration(remSec) + " باقی‌مانده";
+    }
+    setInterval(updateRuntimeClock, 1000);
+
     function statusBadge(s) {
       if (s.status === "recording") {
-        return `<span class="badge badge-recording"><span class="dot"></span>در حال ضبط (${formatElapsed(s.started_at)})</span>`;
+        const remTxt = s.ends_at ? ` | باقی‌مانده: ${formatRemaining(s.ends_at)}` : "";
+        return `<span class="badge badge-recording"><span class="dot"></span>در حال ضبط (${formatElapsed(s.started_at)}${remTxt})</span>`;
       }
-      if (s.status === "starting" || s.status === "stopping") {
+      if (s.status === "starting" || s.status === "stopping" || s.status === "reconnecting") {
         return `<span class="badge badge-starting">${s.status_message || s.status}</span>`;
       }
       if (s.status === "error") {
@@ -285,7 +331,8 @@
           url: document.getElementById("url").value.trim(),
           title: document.getElementById("title").value.trim(),
           guest_name: document.getElementById("guest_name").value.trim() || "متین ضبط کلاس",
-          segment_minutes: parseInt(document.getElementById("segment_minutes").value || "60", 10),
+          duration_minutes: parseInt(document.getElementById("duration_minutes").value || "135", 10),
+          auto_shutdown: document.getElementById("auto_shutdown").checked,
           hide_chat: document.getElementById("hide_chat").checked,
         };
         const res = await fetch("/api/sessions/start", {
@@ -314,6 +361,16 @@
       await loadSessions();
     }
 
+    async function shutdownServer() {
+      if (!confirm("همه ضبط‌ها متوقف، فایل‌ها به تلگرام ارسال و سپس Codespace خاموش شود؟")) return;
+      const res = await fetch("/api/shutdown", { method: "POST" });
+      if (res.ok) {
+        alert("فرآیند ارسال فایل‌ها و خاموشی امن شروع شد. نتیجه در تلگرام ارسال می‌شود.");
+      } else {
+        alert("خطا در ارسال دستور خاموشی");
+      }
+    }
+
     async function deleteSession(id) {
       if (!confirm("این جلسه و همه فایل‌های ویدیو و صوتی‌اش از سرور حذف شود؟")) return;
       const res = await fetch(`/api/sessions/${id}`, { method: "DELETE" });
@@ -325,6 +382,12 @@
       const res = await fetch("/api/sessions");
       if (!res.ok) return;
       const data = await res.json();
+
+      if (data.runtime && data.runtime.deadline_at) {
+        serverDeadlineMs = new Date(data.runtime.deadline_at).getTime();
+        updateRuntimeClock();
+      }
+
       const container = document.getElementById("sessionsContainer");
       if (!data.sessions || data.sessions.length === 0) {
         container.innerHTML = `<div class="empty">هنوز هیچ کلاسی ضبط نشده است. لینک اسکایروم را بالا وارد کنید.</div>`;
@@ -333,7 +396,7 @@
 
       const ts = Date.now();
       container.innerHTML = data.sessions.map(s => {
-        const isActive = s.status === "recording" || s.status === "starting";
+        const isActive = s.status === "recording" || s.status === "starting" || s.status === "reconnecting";
         const partsHtml = (s.parts && s.parts.length > 0)
           ? `<div class="files-list">${s.parts.map(p => `
               <div class="file-row">
@@ -370,7 +433,7 @@
                   ${statusBadge(s)}
                 </div>
                 <div class="meta" dir="ltr" style="text-align:right;">${s.url}</div>
-                <div class="meta">نام مهمان: ${s.guest_name} | هر پارت: ${s.segment_minutes} دقیقه | وضعیت: ${s.status_message || "-"}</div>
+                <div class="meta">نام مهمان: ${s.guest_name} | تایمر ضبط: ${s.duration_minutes || 135} دقیقه | وضعیت: ${s.status_message || "-"}</div>
                 ${errorHtml}
               </div>
               <div class="actions">

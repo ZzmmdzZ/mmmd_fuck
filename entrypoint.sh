@@ -8,4 +8,4 @@ chmod 700 "$XDG_RUNTIME_DIR"
 pulseaudio --kill >/dev/null 2>&1 || true
 pulseaudio --start --exit-idle-time=-1 --disallow-exit --log-target=stderr || true
 
-exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 600
