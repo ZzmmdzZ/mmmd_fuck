@@ -371,6 +371,33 @@
       }
     }
 
+    async function sendToTelegram(sessionId, filename, btn) {
+      const origText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "⏳ در حال ارسال...";
+      try {
+        const res = await fetch(`/api/files/${sessionId}/${encodeURIComponent(filename)}/send-telegram`, {
+          method: "POST"
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert("خطا در ارسال به تلگرام: " + (data.detail || res.statusText));
+          btn.textContent = origText;
+          btn.disabled = false;
+          return;
+        }
+        btn.textContent = "✅ در صف ارسال";
+        setTimeout(() => {
+          btn.textContent = origText;
+          btn.disabled = false;
+        }, 4000);
+      } catch (e) {
+        alert("خطای ارتباط با سرور");
+        btn.textContent = origText;
+        btn.disabled = false;
+      }
+    }
+
     async function deleteSession(id) {
       if (!confirm("این جلسه و همه فایل‌های ویدیو و صوتی‌اش از سرور حذف شود؟")) return;
       const res = await fetch(`/api/sessions/${id}`, { method: "DELETE" });
@@ -410,7 +437,9 @@
                     ? `<span class="badge badge-recording">در حال ضبط...</span>`
                     : `
                       ${p.video ? `<a class="btn btn-primary btn-sm" href="${p.video.download_url}" download>دانلود ویدیو (MP4)</a>` : ""}
+                      ${p.video ? `<button class="btn btn-ghost btn-sm" onclick="sendToTelegram('${s.id}', '${p.video.filename}', this)">✈️ ارسال ویدیو به تلگرام</button>` : ""}
                       ${p.audio ? `<a class="btn btn-audio btn-sm" href="${p.audio.download_url}" download>دانلود صدای خالی (MP3)</a>` : ""}
+                      ${p.audio ? `<button class="btn btn-ghost btn-sm" onclick="sendToTelegram('${s.id}', '${p.audio.filename}', this)">✈️ ارسال ویس به تلگرام</button>` : ""}
                     `
                   }
                 </div>

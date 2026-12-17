@@ -25,6 +25,7 @@ from app.telegram_bot import (
 )
 from app.telegram_uploader import (
     get_pending_uploads_count,
+    send_file_manual_async,
     send_telegram_notification,
     wait_all_uploads,
 )
@@ -283,3 +284,25 @@ async def download_file(session_id: str, filename: str):
         filename=f"{session_id}_{safe_name}",
         media_type="application/octet-stream",
     )
+
+
+@app.post("/api/files/{session_id}/{filename}/send-telegram", dependencies=[Depends(verify_auth)])
+async def send_file_manual(session_id: str, filename: str):
+    safe_name = Path(filename).name
+    file_path = RECORDINGS_ROOT / session_id / safe_name
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="فایل پیدا نشد")
+    meta = manager.sessions.get(session_id, {})
+    title = meta.get("title") or session_id
+    kind = "صوت" if file_path.suffix.lower() in (".mp3", ".m4a", ".ogg", ".wav") else "ویدیو"
+    try:
+        fut = send_file_manual_async(
+            file_path=file_path,
+            caption_prefix=f"{title} ({file_path.stem}) - {kind}",
+            log_cb=lambda msg: print(f"[manual:{session_id}] {msg}", flush=True),
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if fut is None:
+        return {"ok": True, "status": "already_uploading", "message": "این فایل همین الان در حال ارسال به تلگرام است."}
+    return {"ok": True, "status": "queued", "message": "فایل در صف ارسال به تلگرام قرار گرفت."}

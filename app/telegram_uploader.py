@@ -21,6 +21,7 @@ _UPLOAD_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="uploade
 _ACTIVE_FUTURES_LOCK = threading.Lock()
 _ACTIVE_FUTURES: Set[Future] = set()
 _UPLOAD_STATE_LOCK = threading.Lock()
+_IN_FLIGHT_FILES: Set[str] = set()
 
 
 def is_telegram_configured() -> bool:
@@ -320,7 +321,7 @@ def _post_multipart_file(
 
     last_err: Optional[Exception] = None
     for attempt in range(1, retries + 1):
-        conn = http.client.HTTPSConnection("api.telegram.org", timeout=300)
+        conn = http.client.HTTPSConnection("api.telegram.org", timeout=600)
         try:
             conn.putrequest("POST", f"/bot{token}/{method}")
             conn.putheader("Content-Type", f"multipart/form-data; boundary={boundary}")
@@ -430,22 +431,43 @@ def upload_part_async(
         "yes",
     )
 
+    def _try_claim(path: Path, force: bool = False) -> bool:
+        key = str(path.resolve())
+        with _UPLOAD_STATE_LOCK:
+            if key in _IN_FLIGHT_FILES:
+                return False
+            if not force and path.name in _load_uploaded_marker(path.parent):
+                return False
+            _IN_FLIGHT_FILES.add(key)
+            return True
+
+    def _release(path: Path) -> None:
+        key = str(path.resolve())
+        with _UPLOAD_STATE_LOCK:
+            _IN_FLIGHT_FILES.discard(key)
+
     def _worker() -> dict:
         result = {"audio_ok": False, "video_ok": False}
-        if audio_path and audio_path.exists() and not is_file_already_uploaded(audio_path):
-            ok_audio = send_file_to_telegram(audio_path, f"{caption_prefix} - صوت", log_cb)
-            result["audio_ok"] = ok_audio
-            if ok_audio:
-                _mark_file_uploaded(audio_path)
-                if delete_after:
-                    audio_path.unlink(missing_ok=True)
-        if video_path and video_path.exists() and not is_file_already_uploaded(video_path):
-            ok_video = send_file_to_telegram(video_path, f"{caption_prefix} - ویدیو", log_cb)
-            result["video_ok"] = ok_video
-            if ok_video:
-                _mark_file_uploaded(video_path)
-                if delete_after:
-                    video_path.unlink(missing_ok=True)
+        if audio_path and audio_path.exists() and _try_claim(audio_path):
+            try:
+                ok_audio = send_file_to_telegram(audio_path, f"{caption_prefix} - صوت", log_cb)
+                result["audio_ok"] = ok_audio
+                if ok_audio:
+                    _mark_file_uploaded(audio_path)
+                    if delete_after:
+                        audio_path.unlink(missing_ok=True)
+            finally:
+                _release(audio_path)
+        if video_path and video_path.exists() and _try_claim(video_path):
+            try:
+                ok_video = send_file_to_telegram(video_path, f"{caption_prefix} - ویدیو", log_cb)
+                result["video_ok"] = ok_video
+                if ok_video:
+                    _mark_file_uploaded(video_path)
+                    if delete_after:
+                        video_path.unlink(missing_ok=True)
+            finally:
+                _release(video_path)
         return result
 
     fut = _UPLOAD_EXECUTOR.submit(_worker)
@@ -485,3 +507,39 @@ def wait_all_uploads(timeout: Optional[float] = None) -> int:
                 completed += 1
             except Exception:
                 completed += 1
+
+
+def send_file_manual_async(
+    file_path: Path,
+    caption_prefix: str = "",
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> Optional[Future]:
+    """ارسال دستی فایل (ویدیو یا ویس) از پنل وب به تلگرام؛ همزمان از ارسال تکراری جلوگیری می‌کند."""
+    if not is_telegram_configured():
+        raise RuntimeError("تنظیمات تلگرام (TELEGRAM_BOT_TOKEN یا TELEGRAM_CHAT_ID) انجام نشده است.")
+    key = str(file_path.resolve())
+    with _UPLOAD_STATE_LOCK:
+        if key in _IN_FLIGHT_FILES:
+            return None
+        _IN_FLIGHT_FILES.add(key)
+
+    def _worker() -> bool:
+        try:
+            ok = send_file_to_telegram(file_path, caption_prefix, log_cb)
+            if ok:
+                _mark_file_uploaded(file_path)
+            return ok
+        finally:
+            with _UPLOAD_STATE_LOCK:
+                _IN_FLIGHT_FILES.discard(key)
+
+    fut = _UPLOAD_EXECUTOR.submit(_worker)
+    with _ACTIVE_FUTURES_LOCK:
+        _ACTIVE_FUTURES.add(fut)
+
+    def _on_done(f: Future) -> None:
+        with _ACTIVE_FUTURES_LOCK:
+            _ACTIVE_FUTURES.discard(f)
+
+    fut.add_done_callback(_on_done)
+    return fut
