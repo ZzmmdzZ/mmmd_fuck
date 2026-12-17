@@ -9,5 +9,5 @@
       "onAutoForward": "silent"
     }
   },
-  "postStartCommand": "chmod +x .devcontainer/codespace-host-daemon.sh && docker compose up -d --build && (gh codespace ports visibility 8000:public -c \"$CODESPACE_NAME\" || true) && nohup bash .devcontainer/codespace-host-daemon.sh >/tmp/codespace-host-daemon.log 2>&1 &"
+  "postStartCommand": "chmod +x .devcontainer/codespace-host-daemon.sh && docker compose up -d && nohup bash .devcontainer/codespace-host-daemon.sh >/tmp/codespace-host-daemon.log 2>&1 &"
 }

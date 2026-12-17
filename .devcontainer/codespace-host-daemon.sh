@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
-# اسکریپت میزبان Codespace:
-# 1) وقتی کانتینر پس از اتمام کامل آپلودها فایل ./recordings/.stop_codespace_now را بسازد،
-#    مستقیماً با `gh codespace stop` ماشین را خاموش می‌کند.
-# 2) اگر Codespace به هر دلیلی سیگنال SIGTERM گرفت، قبل از بسته شدن به کانتینر دستور flush می‌دهد
-#    تا فایل در حال ضبط ذخیره و ارسال شود.
 set -u
 
 FLAG_FILE="./recordings/.stop_codespace_now"
 PID_FILE="/tmp/codespace-host-daemon.pid"
 
-# جلوگیری از اجرای همزمان دو نسخه از اسکریپت
 if [ -f "$PID_FILE" ]; then
   OLD_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
   if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
@@ -28,8 +22,24 @@ trap on_term SIGTERM SIGINT SIGHUP
 mkdir -p ./recordings
 rm -f "$FLAG_FILE"
 
+ensure_port_public() {
+  if [ -n "${CODESPACE_NAME:-}" ] && command -v gh >/dev/null 2>&1; then
+    gh codespace ports visibility 8000:public -c "$CODESPACE_NAME" >/dev/null 2>&1 || true
+  fi
+}
+
 echo "[host-daemon] Started for CODESPACE_NAME=${CODESPACE_NAME:-local}"
 
+# صبر تا بالا آمدن پنل روی پورت 8000 و پابلیک کردن فوری آن
+for _ in $(seq 1 20); do
+  if curl -fsS -m 2 http://127.0.0.1:8000/health >/dev/null 2>&1; then
+    ensure_port_public
+    break
+  fi
+  sleep 2
+done
+
+TICK=0
 while true; do
   if [ -f "$FLAG_FILE" ]; then
     echo "[host-daemon] Stop flag detected! Stopping Codespace cleanly..."
@@ -39,6 +49,12 @@ while true; do
       gh codespace stop -c "$CODESPACE_NAME" || true
     fi
     exit 0
+  fi
+
+  # هر 30 ثانیه مطمئن شو پورت 8000 همچنان Public است
+  TICK=$((TICK + 1))
+  if [ $((TICK % 10)) -eq 0 ]; then
+    ensure_port_public
   fi
   sleep 3
 done
