@@ -99,7 +99,45 @@ class SkyroomRecorderManager:
         self._next_display = d + 1 if d < 250 else 99
         return d
 
+    def _ensure_pulseaudio(self) -> bool:
+        import shutil
+        import time
+
+        os.environ.setdefault("XDG_RUNTIME_DIR", "/tmp/runtime-root")
+        runtime_dir = Path(os.environ["XDG_RUNTIME_DIR"])
+        runtime_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(runtime_dir, 0o700)
+        except OSError:
+            pass
+
+        if subprocess.run(["pactl", "info"], capture_output=True).returncode == 0:
+            return True
+
+        subprocess.run(["pulseaudio", "--kill"], capture_output=True)
+        shutil.rmtree(runtime_dir / "pulse", ignore_errors=True)
+        shutil.rmtree(Path("/root/.config/pulse"), ignore_errors=True)
+        subprocess.run(
+            ["pulseaudio", "--start", "--exit-idle-time=-1", "--disallow-exit", "--log-target=stderr"],
+            capture_output=True,
+        )
+        for _ in range(12):
+            if subprocess.run(["pactl", "info"], capture_output=True).returncode == 0:
+                return True
+            time.sleep(0.5)
+        return False
+
     def _create_pulse_sink(self, sink_name: str) -> Optional[str]:
+        import time
+
+        if not self._ensure_pulseaudio():
+            print("[pulse] ERROR: PulseAudio failed to start", flush=True)
+            return None
+
+        existing = subprocess.run(["pactl", "list", "short", "sinks"], capture_output=True, text=True)
+        if existing.returncode == 0 and any(sink_name in line for line in existing.stdout.splitlines()):
+            return None
+
         res = subprocess.run(
             [
                 "pactl",
@@ -111,9 +149,17 @@ class SkyroomRecorderManager:
             capture_output=True,
             text=True,
         )
-        if res.returncode == 0:
-            return res.stdout.strip()
-        return None
+        if res.returncode != 0:
+            print(f"[pulse] ERROR creating sink {sink_name}: {res.stderr.strip()}", flush=True)
+            return None
+
+        module_id = res.stdout.strip()
+        for _ in range(10):
+            srcs = subprocess.run(["pactl", "list", "short", "sources"], capture_output=True, text=True)
+            if srcs.returncode == 0 and f"{sink_name}.monitor" in srcs.stdout:
+                break
+            time.sleep(0.2)
+        return module_id
 
     def _remove_pulse_sink(self, module_id: Optional[str]) -> None:
         if not module_id:
