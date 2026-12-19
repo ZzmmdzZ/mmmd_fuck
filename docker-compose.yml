@@ -24,7 +24,7 @@ services:
       - VIDEO_FPS=${VIDEO_FPS:-12}
       - BROWSER_ZOOM=${BROWSER_ZOOM:-0.9}
       - VIDEO_CRF=${VIDEO_CRF:-22}
-      - VIDEO_PRESET=${VIDEO_PRESET:-superfast}
+      - VIDEO_PRESET=${VIDEO_PRESET:-ultrafast}
       # تنظیمات تلگرام
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
